@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="#0A1428"
+    android:padding="24dp">
+
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical">
+
+        <TextView
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="🔍" android:textSize="26sp" android:layout_marginEnd="12dp"/>
+
+        <EditText
+            android:id="@+id/search_box"
+            android:layout_width="0dp" android:layout_height="56dp"
+            android:layout_weight="1"
+            android:hint="Buscar canales, películas y series…"
+            android:textColorHint="#7189B3" android:textColor="#EAF1FF"
+            android:backgroundTint="#2B4373" android:textSize="18sp"
+            android:inputType="text" android:imeOptions="actionSearch"
+            android:paddingStart="14dp" android:paddingEnd="14dp"/>
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/search_hint"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:textColor="#7189B3" android:textSize="14sp"
+        android:paddingTop="10dp" android:paddingBottom="6dp"/>
+
+    <ProgressBar
+        android:id="@+id/search_loading"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:indeterminateTint="#F97316"/>
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/search_grid"
+        android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1"/>
+</LinearLayout>

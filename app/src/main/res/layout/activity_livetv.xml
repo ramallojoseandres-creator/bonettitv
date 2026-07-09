@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="#000000">
+
+    <!-- Video SIEMPRE a pantalla completa -->
+    <androidx.media3.ui.PlayerView
+        android:id="@+id/live_player"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        app:resize_mode="fit" app:use_controller="false"/>
+
+    <!-- Panel translucido: categorias + canales -->
+    <LinearLayout
+        android:id="@+id/live_overlay"
+        android:layout_width="560dp" android:layout_height="match_parent"
+        android:orientation="horizontal"
+        android:background="#D90A1428"
+        android:padding="14dp">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/live_cats"
+            android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:layout_marginEnd="10dp"/>
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/live_channels"
+            android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1.2"/>
+    </LinearLayout>
+
+    <ProgressBar
+        android:id="@+id/live_spinner"
+        android:layout_width="60dp" android:layout_height="60dp"
+        android:layout_gravity="center" android:indeterminateTint="#F97316"
+        android:visibility="gone"/>
+
+    <TextView
+        android:id="@+id/live_now"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="top|end" android:layout_margin="26dp"
+        android:background="#CC0A1428" android:padding="12dp"
+        android:textColor="#EAF1FF" android:textSize="20sp" android:textStyle="bold"
+        android:visibility="gone"/>
+
+    <TextView
+        android:id="@+id/live_error"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end" android:layout_margin="26dp"
+        android:background="#CC0A1428" android:padding="14dp"
+        android:textColor="#FB923C" android:textSize="16sp"
+        android:visibility="gone"/>
+</FrameLayout>

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="#0A1428">
+
+    <TextView
+        android:id="@+id/browse_title"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:padding="18dp" android:textColor="#F97316"
+        android:textSize="22sp" android:textStyle="bold"/>
+
+    <ProgressBar
+        android:id="@+id/browse_loading"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:indeterminateTint="#F97316"/>
+
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:orientation="horizontal"
+        android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingBottom="12dp">
+
+        <LinearLayout
+            android:id="@+id/browse_left"
+            android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:orientation="vertical"
+            android:background="#4D122448" android:padding="6dp"
+            android:layout_marginEnd="12dp">
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/browse_cats"
+                android:layout_width="match_parent" android:layout_height="match_parent"/>
+        </LinearLayout>
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/browse_grid"
+            android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="3.2"/>
+    </LinearLayout>
+</LinearLayout>

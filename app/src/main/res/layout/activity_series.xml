@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="horizontal" android:background="#0A1428"
+    android:padding="20dp">
+
+    <LinearLayout
+        android:layout_width="0dp" android:layout_height="match_parent"
+        android:layout_weight="1" android:orientation="vertical"
+        android:layout_marginEnd="20dp">
+
+        <ImageView
+            android:id="@+id/series_poster"
+            android:layout_width="match_parent" android:layout_height="0dp"
+            android:layout_weight="1" android:scaleType="centerCrop"
+            android:background="#122448"/>
+
+        <TextView
+            android:id="@+id/series_title"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textColor="#EAF1FF" android:textSize="20sp" android:textStyle="bold"
+            android:paddingTop="12dp" android:maxLines="2"/>
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="0dp" android:layout_height="match_parent"
+        android:layout_weight="2" android:orientation="vertical">
+
+        <TextView
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="Episodios" android:textColor="#F97316"
+            android:textSize="17sp" android:textStyle="bold"
+            android:paddingBottom="8dp"/>
+
+        <ProgressBar
+            android:id="@+id/series_loading"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:indeterminateTint="#F97316"/>
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/series_episodes"
+            android:layout_width="match_parent" android:layout_height="0dp"
+            android:layout_weight="1"/>
+    </LinearLayout>
+</LinearLayout>

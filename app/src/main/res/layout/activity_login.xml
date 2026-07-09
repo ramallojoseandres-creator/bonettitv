@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center"
+    android:background="#0A1428" android:padding="48dp">
+
+    <TextView
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="OSWALDO BONETTI" android:textColor="#F97316"
+        android:textSize="34sp" android:textStyle="bold"
+        android:letterSpacing="0.15" android:layout_marginBottom="6dp"/>
+
+    <TextView
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="TV" android:textColor="#A9BCDF"
+        android:textSize="15sp" android:layout_marginBottom="36dp"/>
+
+    <EditText
+        android:id="@+id/input_user"
+        android:layout_width="320dp" android:layout_height="56dp"
+        android:hint="Usuario" android:textColorHint="#7189B3"
+        android:textColor="#EAF1FF" android:backgroundTint="#2B4373"
+        android:inputType="text" android:layout_marginBottom="14dp"
+        android:paddingStart="14dp" android:paddingEnd="14dp"/>
+
+    <EditText
+        android:id="@+id/input_pass"
+        android:layout_width="320dp" android:layout_height="56dp"
+        android:hint="Contraseña" android:textColorHint="#7189B3"
+        android:textColor="#EAF1FF" android:backgroundTint="#2B4373"
+        android:inputType="textPassword" android:layout_marginBottom="22dp"
+        android:paddingStart="14dp" android:paddingEnd="14dp"/>
+
+    <Button
+        android:id="@+id/btn_login"
+        android:layout_width="320dp" android:layout_height="56dp"
+        android:text="Entrar" android:textStyle="bold"
+        android:textColor="#0A1428" android:backgroundTint="#F97316"/>
+
+    <TextView
+        android:id="@+id/txt_error"
+        android:layout_width="320dp" android:layout_height="wrap_content"
+        android:textColor="#EF4444" android:textSize="14sp"
+        android:layout_marginTop="16dp" android:gravity="center"/>
+</LinearLayout>
