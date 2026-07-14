@@ -18,25 +18,26 @@ import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.bumptech.glide.Glide;
+import com.bumptech.glide.load.engine.DiskCacheStrategy;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Busqueda global OTT: canales, peliculas y series en un solo cuadro. */
+/** Búsqueda global: pide a /api/search en tiempo real (con pequeño debounce). */
 public class SearchActivity extends AppCompatActivity {
 
     private ApiClient api;
     private final ExecutorService pool = Executors.newFixedThreadPool(2);
     private final Handler main = new Handler(Looper.getMainLooper());
 
-    private final List<ApiClient.Item> catalog = new ArrayList<>();
     private List<ApiClient.Item> results = new ArrayList<>();
     private RecyclerView grid;
     private TextView hint;
+    private ProgressBar loading;
     private Runnable pending;
+    private int searchGen = 0;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -47,56 +48,56 @@ public class SearchActivity extends AppCompatActivity {
         EditText box = findViewById(R.id.search_box);
         grid = findViewById(R.id.search_grid);
         hint = findViewById(R.id.search_hint);
-        ProgressBar loading = findViewById(R.id.search_loading);
+        loading = findViewById(R.id.search_loading);
 
         grid.setLayoutManager(new GridLayoutManager(this, 6));
         grid.setItemAnimator(null);
 
-        pool.execute(() -> {
-            try {
-                List<ApiClient.Item> all = new ArrayList<>();
-                all.addAll(api.getItemsCached("live", null));
-                all.addAll(api.getItemsCached("movie", null));
-                all.addAll(api.getItemsCached("series", null));
-                main.post(() -> {
-                    catalog.addAll(all);
-                    loading.setVisibility(View.GONE);
-                    hint.setText(catalog.size() + " títulos disponibles — escribe para buscar");
-                });
-            } catch (ApiClient.AuthException ae) {
-                main.post(() -> { api.logout(); startActivity(new Intent(this, LoginActivity.class)); finish(); });
-            } catch (Exception e) {
-                main.post(() -> { loading.setVisibility(View.GONE); hint.setText("Error: " + e.getMessage()); });
-            }
-        });
+        hint.setText("Escribe al menos 2 letras");
 
         box.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
             @Override public void afterTextChanged(Editable s) {
                 if (pending != null) main.removeCallbacks(pending);
-                final String q = s.toString().trim().toLowerCase(Locale.ROOT);
+                final String q = s.toString().trim();
                 pending = () -> doSearch(q);
-                main.postDelayed(pending, 250);
+                main.postDelayed(pending, 300);
             }
         });
         box.requestFocus();
     }
 
     private void doSearch(String q) {
-        results = new ArrayList<>();
-        if (q.length() >= 2) {
-            for (ApiClient.Item it : catalog) {
-                if (it.name != null && it.name.toLowerCase(Locale.ROOT).contains(q)) {
-                    results.add(it);
-                    if (results.size() >= 48) break;
-                }
-            }
+        final int gen = ++searchGen;
+        if (q.length() < 2) {
+            results = new ArrayList<>();
+            hint.setText("Escribe al menos 2 letras");
+            loading.setVisibility(View.GONE);
+            grid.setAdapter(new ResultAdapter());
+            return;
         }
-        hint.setText(q.length() < 2 ? "Escribe al menos 2 letras"
-                : results.isEmpty() ? "Sin resultados para \"" + q + "\""
-                : results.size() + " resultados");
-        grid.setAdapter(new ResultAdapter());
+        loading.setVisibility(View.VISIBLE);
+        pool.execute(() -> {
+            try {
+                List<ApiClient.Item> found = api.search(q, null);
+                main.post(() -> {
+                    if (gen != searchGen) return;
+                    loading.setVisibility(View.GONE);
+                    results = found;
+                    hint.setText(results.isEmpty() ? "Sin resultados para \"" + q + "\"" : results.size() + " resultados");
+                    grid.setAdapter(new ResultAdapter());
+                });
+            } catch (ApiClient.AuthException ae) {
+                main.post(() -> { api.logout(); startActivity(new Intent(this, LoginActivity.class)); finish(); });
+            } catch (Exception e) {
+                main.post(() -> {
+                    if (gen != searchGen) return;
+                    loading.setVisibility(View.GONE);
+                    hint.setText("Error: " + e.getMessage());
+                });
+            }
+        });
     }
 
     private void open(ApiClient.Item it) {
@@ -107,12 +108,8 @@ public class SearchActivity extends AppCompatActivity {
             api.saveLastLive(it);
             startActivity(new Intent(this, LiveTvActivity.class));
         } else {
-            List<ApiClient.Item> single = new ArrayList<>();
-            single.add(it);
-            PlayerActivity.playlist = single;
-            Intent i = new Intent(this, PlayerActivity.class);
-            i.putExtra("index", 0);
-            startActivity(i);
+            MovieDetailActivity.movie = it;
+            startActivity(new Intent(this, MovieDetailActivity.class));
         }
     }
 
@@ -122,14 +119,15 @@ public class SearchActivity extends AppCompatActivity {
             ApiClient.Item it = results.get(pos);
             String badge = ApiClient.Item.LIVE.equals(it.kind) ? "📺 " : ApiClient.Item.MOVIE.equals(it.kind) ? "🎬 " : "🍿 ";
             h.title.setText(badge + it.name);
-            h.fav.setVisibility(api.isFav(it) ? View.VISIBLE : View.GONE);
+            h.fav.setVisibility(api.isFavCached(it) ? View.VISIBLE : View.GONE);
             h.img.setScaleType(ApiClient.Item.LIVE.equals(it.kind) ? android.widget.ImageView.ScaleType.FIT_CENTER : android.widget.ImageView.ScaleType.CENTER_CROP);
             if (it.icon != null && !it.icon.isEmpty())
-                Glide.with(h.img.getContext()).load(it.icon).placeholder(R.drawable.card_placeholder).error(R.drawable.card_placeholder).into(h.img);
+                Glide.with(h.img.getContext()).load(it.icon).diskCacheStrategy(DiskCacheStrategy.ALL)
+                        .placeholder(R.drawable.card_placeholder).error(R.drawable.card_placeholder).into(h.img);
             else h.img.setImageResource(R.drawable.card_placeholder);
             h.itemView.setOnClickListener(v -> open(it));
             h.itemView.setOnLongClickListener(v -> {
-                boolean now = api.toggleFav(it);
+                boolean now = api.toggleFavorite(it);
                 h.fav.setVisibility(now ? View.VISIBLE : View.GONE);
                 return true;
             });

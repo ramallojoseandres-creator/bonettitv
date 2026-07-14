@@ -14,7 +14,7 @@ Entra a **github.com** desde el navegador del móvil y regístrate (gratis).
 ## PASO 2 — Crear un repositorio nuevo
 
 1. Toca el **+** arriba a la derecha → **New repository**
-2. Nombre: `oswaldobonettitv` (o el que quieras)
+2. Nombre: `senal-tv` (o el que quieras)
 3. Déjalo en **Public** (o Private, da igual)
 4. NO marques "Add a README"
 5. Toca **Create repository**
@@ -26,17 +26,17 @@ Entra a **github.com** desde el navegador del móvil y regístrate (gratis).
 En la página del repo vacío verás un enlace que dice
 **"uploading an existing file"**. Tócalo.
 
-1. Descomprime el ZIP `OswaldoBonettiTv-GITHUB` en tu móvil
+1. Descomprime el ZIP del proyecto SEÑAL en tu móvil
    (con cualquier app de archivos, o Files).
-2. Selecciona TODO el contenido de la carpeta `SenalPlayer`
+2. Selecciona TODO el contenido de la carpeta del proyecto
    (que se vean las carpetas `app`, `gradle`, `.github`, y los
    archivos `build.gradle`, `settings.gradle`, `gradlew`, etc.)
 3. Arrástralos / súbelos a la caja de GitHub.
 4. Abajo, toca **Commit changes**.
 
-⚠️ IMPORTANTE: sube el CONTENIDO de la carpeta SenalPlayer,
-   NO la carpeta SenalPlayer completa. En la raíz del repo
-   deben quedar directamente: app/  gradle/  .github/  build.gradle ...
+⚠️ IMPORTANTE: sube el CONTENIDO de la carpeta del proyecto,
+   NO la carpeta completa. En la raíz del repo deben quedar
+   directamente: app/  gradle/  .github/  build.gradle ...
 
 ---
 
@@ -54,7 +54,7 @@ Apenas subas los archivos, GitHub empieza a compilar automáticamente.
 
 1. Toca el proceso verde terminado
 2. Baja hasta la sección **Artifacts**
-3. Toca **OswaldoBonettiTv-APK** para descargarlo
+3. Toca **SENAL-APK** para descargarlo
 4. Se baja un .zip que contiene tu **app-debug.apk**
 5. Descomprímelo e instálalo en la TV / móvil
 

@@ -10,12 +10,12 @@
         android:layout_width="match_parent" android:layout_height="match_parent"
         app:resize_mode="fit" app:use_controller="false"/>
 
-    <!-- Panel translucido: categorias + canales -->
+    <!-- Panel translúcido: categorías + canales -->
     <LinearLayout
         android:id="@+id/live_overlay"
-        android:layout_width="560dp" android:layout_height="match_parent"
+        android:layout_width="660dp" android:layout_height="match_parent"
         android:orientation="horizontal"
-        android:background="#D90A1428"
+        android:background="@color/senal_overlay"
         android:padding="14dp">
 
         <androidx.recyclerview.widget.RecyclerView
@@ -26,28 +26,55 @@
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/live_channels"
             android:layout_width="0dp" android:layout_height="match_parent"
-            android:layout_weight="1.2"/>
+            android:layout_weight="1.6"/>
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/live_controls"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="top|end" android:layout_margin="26dp"
+        android:orientation="horizontal">
+
+        <TextView android:id="@+id/live_btn_audio"
+            android:layout_width="wrap_content" android:layout_height="40dp"
+            android:text="Audio" android:textAllCaps="false" android:gravity="center"
+            android:textColor="@color/senal_white" android:background="@drawable/row_focus"
+            android:focusable="true" android:paddingStart="14dp" android:paddingEnd="14dp"
+            android:layout_marginEnd="8dp"/>
+
+        <TextView android:id="@+id/live_btn_subs"
+            android:layout_width="wrap_content" android:layout_height="40dp"
+            android:text="Subtítulos" android:textAllCaps="false" android:gravity="center"
+            android:textColor="@color/senal_white" android:background="@drawable/row_focus"
+            android:focusable="true" android:paddingStart="14dp" android:paddingEnd="14dp"
+            android:layout_marginEnd="8dp"/>
+
+        <TextView android:id="@+id/live_btn_aspect"
+            android:layout_width="wrap_content" android:layout_height="40dp"
+            android:text="Aspecto" android:textAllCaps="false" android:gravity="center"
+            android:textColor="@color/senal_white" android:background="@drawable/row_focus"
+            android:focusable="true" android:paddingStart="14dp" android:paddingEnd="14dp"/>
     </LinearLayout>
 
     <ProgressBar
         android:id="@+id/live_spinner"
         android:layout_width="60dp" android:layout_height="60dp"
-        android:layout_gravity="center" android:indeterminateTint="#F97316"
+        android:layout_gravity="center" android:indeterminateTint="@color/senal_purple"
         android:visibility="gone"/>
 
     <TextView
         android:id="@+id/live_now"
         android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:layout_gravity="top|end" android:layout_margin="26dp"
-        android:background="#CC0A1428" android:padding="12dp"
-        android:textColor="#EAF1FF" android:textSize="20sp" android:textStyle="bold"
+        android:background="@color/senal_overlay_light" android:padding="12dp"
+        android:textColor="@color/senal_white" android:textSize="20sp" android:textStyle="bold"
         android:visibility="gone"/>
 
     <TextView
         android:id="@+id/live_error"
         android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:layout_gravity="bottom|end" android:layout_margin="26dp"
-        android:background="#CC0A1428" android:padding="14dp"
-        android:textColor="#FB923C" android:textSize="16sp"
+        android:background="@color/senal_overlay_light" android:padding="14dp"
+        android:textColor="@color/senal_error" android:textSize="16sp"
         android:visibility="gone"/>
 </FrameLayout>

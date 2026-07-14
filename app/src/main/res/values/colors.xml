@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- SEÑAL — paleta de marca -->
+    <color name="senal_bg">#0B0B0F</color>
+    <color name="senal_bg_elevated">#16151D</color>
+    <color name="senal_bg_card">#1C1B24</color>
+    <color name="senal_purple">#7C3AED</color>
+    <color name="senal_purple_dark">#5B21B6</color>
+    <color name="senal_turquoise">#14B8A6</color>
+    <color name="senal_white">#FFFFFF</color>
+    <color name="senal_text_secondary">#A1A1AA</color>
+    <color name="senal_text_hint">#6B6B76</color>
+    <color name="senal_error">#F87171</color>
+    <color name="senal_overlay">#E60B0B0F</color>
+    <color name="senal_overlay_light">#B30B0B0F</color>
+</resources>
