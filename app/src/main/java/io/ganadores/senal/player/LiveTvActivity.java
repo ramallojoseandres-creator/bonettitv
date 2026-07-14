@@ -21,9 +21,13 @@ import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector;
 import androidx.media3.ui.PlayerView;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+
+import com.bumptech.glide.Glide;
+import com.bumptech.glide.load.engine.DiskCacheStrategy;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -34,8 +38,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * TV en Vivo (OTT): panel translucido sobre el video, memoria de posicion,
- * categorias fijables. Todo el contenido viene ya filtrado del servidor.
+ * TV en Vivo: categorías a la izquierda, canales con EPG a la derecha.
+ * Cada categoría se pagina de forma perezosa (soporta listas de miles de
+ * canales sin congelar la UI): solo se piden más páginas al hacer scroll.
  */
 public class LiveTvActivity extends AppCompatActivity {
 
@@ -44,15 +49,24 @@ public class LiveTvActivity extends AppCompatActivity {
     private final Handler main = new Handler(Looper.getMainLooper());
 
     private ExoPlayer player;
+    private DefaultTrackSelector trackSelector;
     private PlayerView playerView;
     private View overlay;
+    private View controlsBar;
     private RecyclerView catList, chList;
     private TextView nowName, errText;
     private ProgressBar spinner;
 
     private final List<ApiClient.Category> cats = new ArrayList<>();
-    private final Map<String, List<ApiClient.Item>> byCat = new LinkedHashMap<>();
-    private List<ApiClient.Item> currentChannels = new ArrayList<>();
+
+    private static class CatState {
+        final List<ApiClient.Item> items = new ArrayList<>();
+        int nextPage = 1;
+        boolean hasMore = true;
+        boolean loading = false;
+    }
+
+    private final Map<String, CatState> byCat = new LinkedHashMap<>();
 
     private int selectedCatIndex = 0;
     private String selectedCatKey = null;
@@ -60,6 +74,7 @@ public class LiveTvActivity extends AppCompatActivity {
     private String playingCatKey = null;
 
     private CatAdapter catAdapter;
+    private ChAdapter chAdapter;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -78,15 +93,32 @@ public class LiveTvActivity extends AppCompatActivity {
         nowName = findViewById(R.id.live_now);
         errText = findViewById(R.id.live_error);
         spinner = findViewById(R.id.live_spinner);
+        controlsBar = findViewById(R.id.live_controls);
+
+        findViewById(R.id.live_btn_audio).setOnClickListener(v -> PlayerControls.showAudioPicker(this, player, trackSelector));
+        findViewById(R.id.live_btn_subs).setOnClickListener(v -> PlayerControls.showSubtitlePicker(this, player, trackSelector));
+        findViewById(R.id.live_btn_aspect).setOnClickListener(v ->
+                PlayerControls.cycleAspect(playerView, playerView.getResizeMode()));
 
         catList.setLayoutManager(new LinearLayoutManager(this));
         chList.setLayoutManager(new LinearLayoutManager(this));
         catList.setItemAnimator(null);
         chList.setItemAnimator(null);
 
+        chList.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override public void onScrolled(@NonNull RecyclerView rv, int dx, int dy) {
+                LinearLayoutManager lm = (LinearLayoutManager) rv.getLayoutManager();
+                if (lm == null || dy <= 0) return;
+                int last = lm.findLastVisibleItemPosition();
+                CatState st = byCat.get(selectedCatKey);
+                if (st != null && last >= st.items.size() - 12) loadNextPage(selectedCatKey);
+            }
+        });
+
         DefaultLoadControl lc = new DefaultLoadControl.Builder()
                 .setBufferDurationsMs(8000, 30000, 1500, 3000).build();
-        player = new ExoPlayer.Builder(this).setLoadControl(lc).build();
+        trackSelector = new DefaultTrackSelector(this);
+        player = new ExoPlayer.Builder(this).setTrackSelector(trackSelector).setLoadControl(lc).build();
         playerView.setPlayer(player);
         playerView.setUseController(false);
 
@@ -96,13 +128,14 @@ public class LiveTvActivity extends AppCompatActivity {
                 if (state == Player.STATE_READY) errText.setVisibility(View.GONE);
             }
             @Override public void onPlayerError(@NonNull PlaybackException error) {
-                errText.setText("Canal caído o bloqueado — elige otro");
+                errText.setText("Canal caído — reconectando…");
                 errText.setVisibility(View.VISIBLE);
                 spinner.setVisibility(View.GONE);
+                retryCurrent();
             }
         });
 
-        loadCatalog();
+        loadCategories();
 
         ApiClient.Item last = api.getLastLive();
         if (last != null) tuneItem(last, -1);
@@ -117,13 +150,10 @@ public class LiveTvActivity extends AppCompatActivity {
         list.clear(); list.addAll(top); list.addAll(rest);
     }
 
-    private void loadCatalog() {
-        // 1) Categorías primero (rápido, una sola llamada). La pantalla ya
-        //    responde de inmediato. Los canales de cada categoría se bajan
-        //    SOLO al seleccionarla (lazy load) — no las 200 de golpe.
+    private void loadCategories() {
         pool.execute(() -> {
             try {
-                List<ApiClient.Category> c = api.getCategoriesCached("live");
+                List<ApiClient.Category> c = api.getCategories("live");
                 main.post(() -> {
                     cats.clear(); cats.addAll(c);
                     applyPinOrder(cats);
@@ -143,21 +173,24 @@ public class LiveTvActivity extends AppCompatActivity {
         });
     }
 
-    /** Carga (o trae de caché) los canales de UNA categoría, en segundo plano. */
-    private void ensureChannelsLoaded(String catId, Runnable onReady) {
-        if (byCat.containsKey(catId)) { if (onReady != null) onReady.run(); return; }
+    private void loadNextPage(String catId) {
+        if (catId == null) return;
+        CatState st = byCat.get(catId);
+        if (st == null || st.loading || !st.hasMore) return;
+        st.loading = true;
+        int page = st.nextPage;
         pool.execute(() -> {
             try {
-                List<ApiClient.Item> items = api.getItemsCached("live", catId);
+                ApiClient.CatalogPage cp = api.getCatalogPage(ApiClient.Item.LIVE, catId, page, true);
                 main.post(() -> {
-                    byCat.put(catId, items);
-                    if (onReady != null) onReady.run();
+                    st.items.addAll(cp.items);
+                    st.hasMore = cp.hasMore;
+                    st.nextPage = page + 1;
+                    st.loading = false;
+                    if (catId.equals(selectedCatKey) && chAdapter != null) chAdapter.notifyDataSetChanged();
                 });
             } catch (Exception e) {
-                main.post(() -> {
-                    byCat.put(catId, new ArrayList<>());
-                    if (onReady != null) onReady.run();
-                });
+                main.post(() -> st.loading = false);
             }
         });
     }
@@ -176,21 +209,17 @@ public class LiveTvActivity extends AppCompatActivity {
         selectedCatKey = cat.id;
         if (catAdapter != null) catAdapter.notifyDataSetChanged();
 
-        final String catId = cat.id;
-        // Mostrar los canales apenas estén (de caché = instantáneo; si no, breve spinner)
-        if (!byCat.containsKey(catId)) {
-            currentChannels = new ArrayList<>();
-            chList.setAdapter(new ChAdapter());
+        CatState st = byCat.get(cat.id);
+        if (st == null) {
+            st = new CatState();
+            byCat.put(cat.id, st);
+            chAdapter = new ChAdapter(st);
+            chList.setAdapter(chAdapter);
+            loadNextPage(cat.id);
+        } else {
+            chAdapter = new ChAdapter(st);
+            chList.setAdapter(chAdapter);
         }
-        ensureChannelsLoaded(catId, () -> {
-            if (catId.equals(selectedCatKey)) {
-                currentChannels = byCat.get(catId);
-                chList.setAdapter(new ChAdapter());
-            }
-            // Precargar la siguiente categoría en segundo plano (sensación fluida)
-            int nextIdx = index + 1;
-            if (nextIdx < cats.size()) ensureChannelsLoaded(cats.get(nextIdx).id, null);
-        });
     }
 
     private void focusCategory(int index) {
@@ -215,7 +244,13 @@ public class LiveTvActivity extends AppCompatActivity {
         return key != null && key.equals(selectedCatKey);
     }
 
+    private ApiClient.Item lastTuned;
+    private int retryCount = 0;
+    private static final int MAX_RETRIES = 4;
+
     private void tuneItem(ApiClient.Item ch, int idxInCurrent) {
+        if (lastTuned == null || !lastTuned.id.equals(ch.id)) retryCount = 0;
+        lastTuned = ch;
         playingIndex = idxInCurrent;
         playingCatKey = idxInCurrent >= 0 ? selectedCatKey : ch.categoryId;
         api.saveLastLive(ch);
@@ -227,7 +262,7 @@ public class LiveTvActivity extends AppCompatActivity {
 
         pool.execute(() -> {
             try {
-                final String url = api.resolvePlayUrl(ch.token);
+                final String url = api.resolvePlayUrl(ApiClient.Item.LIVE, ch.id);
                 main.post(() -> {
                     player.setMediaItem(MediaItem.fromUri(url));
                     player.prepare();
@@ -245,11 +280,23 @@ public class LiveTvActivity extends AppCompatActivity {
         });
     }
 
+    private void retryCurrent() {
+        if (lastTuned == null || retryCount >= MAX_RETRIES) {
+            errText.setText("Canal caído o bloqueado — elige otro");
+            return;
+        }
+        retryCount++;
+        final ApiClient.Item toRetry = lastTuned;
+        final int idx = playingIndex;
+        main.postDelayed(() -> tuneItem(toRetry, idx), 2500);
+    }
+
     // ---------- Panel ----------
     private boolean overlayShown = true;
 
     private void hideOverlay() {
         overlayShown = false;
+        controlsBar.setVisibility(View.GONE);
         overlay.animate().alpha(0f).translationX(-24f)
                 .setDuration(260).setInterpolator(new DecelerateInterpolator())
                 .withEndAction(() -> overlay.setVisibility(View.GONE)).start();
@@ -257,6 +304,7 @@ public class LiveTvActivity extends AppCompatActivity {
 
     private void showOverlay() {
         overlayShown = true;
+        controlsBar.setVisibility(View.VISIBLE);
         overlay.setVisibility(View.VISIBLE);
         overlay.setAlpha(0f);
         overlay.setTranslationX(-24f);
@@ -284,12 +332,11 @@ public class LiveTvActivity extends AppCompatActivity {
     }
 
     private void zap(int dir) {
-        List<ApiClient.Item> l = playingCatKey != null ? byCat.get(playingCatKey) : currentChannels;
-        if (l == null || l.isEmpty()) l = currentChannels;
-        if (l == null || l.isEmpty()) return;
-        int size = l.size();
+        CatState st = playingCatKey != null ? byCat.get(playingCatKey) : null;
+        if (st == null || st.items.isEmpty()) return;
+        int size = st.items.size();
         int next = playingIndex < 0 ? 0 : (((playingIndex + dir) % size) + size) % size;
-        ApiClient.Item ch = l.get(next);
+        ApiClient.Item ch = st.items.get(next);
         playingIndex = next;
         tuneItem(ch, next);
     }
@@ -308,7 +355,7 @@ public class LiveTvActivity extends AppCompatActivity {
             boolean pinned = api.getPinnedCats().contains(c.id);
             boolean selected = c.id.equals(selectedCatKey);
             h.text.setText((pinned ? "📌 " : "") + c.name);
-            h.text.setTextColor(Color.parseColor(selected ? "#F97316" : "#EAF1FF"));
+            h.text.setTextColor(Color.parseColor(selected ? "#14B8A6" : "#FFFFFF"));
             h.itemView.setOnClickListener(v -> selectCategory(h.getBindingAdapterPosition()));
             h.itemView.setOnFocusChangeListener((v, has) -> {
                 if (has) selectCategory(h.getBindingAdapterPosition());
@@ -327,22 +374,54 @@ public class LiveTvActivity extends AppCompatActivity {
         @Override public int getItemCount() { return cats.size(); }
     }
 
-    private class ChAdapter extends RecyclerView.Adapter<Ui.Row> {
-        @NonNull @Override public Ui.Row onCreateViewHolder(@NonNull ViewGroup p, int vt) { return Ui.Row.create(p); }
-        @Override public void onBindViewHolder(@NonNull Ui.Row h, int pos) {
-            ApiClient.Item ch = currentChannels.get(pos);
+    private class ChAdapter extends RecyclerView.Adapter<Ui.ChannelRow> {
+        private final CatState state;
+        ChAdapter(CatState state) { this.state = state; }
+
+        @NonNull @Override public Ui.ChannelRow onCreateViewHolder(@NonNull ViewGroup p, int vt) { return Ui.ChannelRow.create(p); }
+
+        @Override public void onBindViewHolder(@NonNull Ui.ChannelRow h, int pos) {
+            ApiClient.Item ch = state.items.get(pos);
             boolean isPlaying = pos == playingIndex && selectedCatKeyEquals(playingCatKey);
-            h.text.setText((isPlaying ? "▶ " : "") + ch.name);
-            h.text.setTextColor(Color.parseColor(isPlaying ? "#F97316" : "#EAF1FF"));
+
+            h.number.setText(ch.channelNumber > 0 ? String.valueOf(ch.channelNumber) : "");
+            h.name.setText((isPlaying ? "▶ " : "") + ch.name);
+            h.name.setTextColor(Color.parseColor(isPlaying ? "#14B8A6" : "#FFFFFF"));
+
+            if (ch.epgNow != null && !ch.epgNow.isEmpty()) {
+                h.epgNow.setText(ch.epgNow.title);
+                h.epgNow.setVisibility(View.VISIBLE);
+            } else {
+                h.epgNow.setVisibility(View.GONE);
+            }
+            if (ch.epgNext != null && !ch.epgNext.isEmpty()) {
+                h.epgNext.setText("Después: " + ch.epgNext.title);
+                h.epgNext.setVisibility(View.VISIBLE);
+            } else {
+                h.epgNext.setVisibility(View.GONE);
+            }
+            h.nowProgress.setVisibility(View.GONE);
+
+            if (ch.icon != null && !ch.icon.isEmpty()) {
+                Glide.with(h.logo.getContext()).load(ch.icon)
+                        .diskCacheStrategy(DiskCacheStrategy.ALL)
+                        .placeholder(R.drawable.card_placeholder)
+                        .error(R.drawable.card_placeholder)
+                        .into(h.logo);
+            } else {
+                h.logo.setImageResource(R.drawable.card_placeholder);
+            }
+
             h.itemView.setOnClickListener(v -> { tuneItem(ch, h.getBindingAdapterPosition()); hideOverlay(); });
             h.itemView.setOnFocusChangeListener((v, has) ->
                     v.animate().scaleX(has ? 1.02f : 1f).scaleY(has ? 1.02f : 1f).setDuration(140).start());
             h.itemView.setOnLongClickListener(v -> {
-                boolean now = api.toggleFav(ch);
-                Toast.makeText(LiveTvActivity.this, now ? "★ Agregado a Mi Lista" : "Quitado de Mi Lista", Toast.LENGTH_SHORT).show();
+                boolean now = api.toggleFavorite(ch);
+                Toast.makeText(LiveTvActivity.this, now ? "★ Agregado a Favoritos" : "Quitado de Favoritos", Toast.LENGTH_SHORT).show();
                 return true;
             });
         }
-        @Override public int getItemCount() { return currentChannels.size(); }
+
+        @Override public int getItemCount() { return state.items.size(); }
     }
 }

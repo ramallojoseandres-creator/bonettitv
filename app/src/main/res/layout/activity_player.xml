@@ -15,21 +15,63 @@
         android:id="@+id/player_spinner"
         android:layout_width="64dp" android:layout_height="64dp"
         android:layout_gravity="center"
-        android:indeterminateTint="#F97316"/>
+        android:indeterminateTint="@color/senal_purple"/>
+
+    <!-- Barra de controles premium: calidad, audio, subtítulos, aspecto, velocidad -->
+    <LinearLayout
+        android:id="@+id/player_controls_bar"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="top|end" android:layout_margin="24dp"
+        android:orientation="horizontal" android:visibility="gone">
+
+        <TextView android:id="@+id/btn_quality"
+            android:layout_width="wrap_content" android:layout_height="44dp"
+            android:text="Calidad" android:textAllCaps="false" android:gravity="center"
+            android:textColor="@color/senal_white" android:background="@drawable/row_focus"
+            android:focusable="true" android:paddingStart="14dp" android:paddingEnd="14dp"
+            android:layout_marginEnd="8dp"/>
+
+        <TextView android:id="@+id/btn_audio"
+            android:layout_width="wrap_content" android:layout_height="44dp"
+            android:text="Audio" android:textAllCaps="false" android:gravity="center"
+            android:textColor="@color/senal_white" android:background="@drawable/row_focus"
+            android:focusable="true" android:paddingStart="14dp" android:paddingEnd="14dp"
+            android:layout_marginEnd="8dp"/>
+
+        <TextView android:id="@+id/btn_subs"
+            android:layout_width="wrap_content" android:layout_height="44dp"
+            android:text="Subtítulos" android:textAllCaps="false" android:gravity="center"
+            android:textColor="@color/senal_white" android:background="@drawable/row_focus"
+            android:focusable="true" android:paddingStart="14dp" android:paddingEnd="14dp"
+            android:layout_marginEnd="8dp"/>
+
+        <TextView android:id="@+id/btn_aspect"
+            android:layout_width="wrap_content" android:layout_height="44dp"
+            android:text="Aspecto" android:textAllCaps="false" android:gravity="center"
+            android:textColor="@color/senal_white" android:background="@drawable/row_focus"
+            android:focusable="true" android:paddingStart="14dp" android:paddingEnd="14dp"
+            android:layout_marginEnd="8dp"/>
+
+        <TextView android:id="@+id/btn_speed"
+            android:layout_width="wrap_content" android:layout_height="44dp"
+            android:text="Velocidad 1×" android:textAllCaps="false" android:gravity="center"
+            android:textColor="@color/senal_white" android:background="@drawable/row_focus"
+            android:focusable="true" android:paddingStart="14dp" android:paddingEnd="14dp"/>
+    </LinearLayout>
 
     <TextView
         android:id="@+id/overlay_name"
         android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:layout_gravity="top|start" android:layout_margin="28dp"
-        android:background="#CC0A1428" android:padding="14dp"
-        android:textColor="#EAF1FF" android:textSize="22sp" android:textStyle="bold"
+        android:background="@color/senal_overlay_light" android:padding="14dp"
+        android:textColor="@color/senal_white" android:textSize="22sp" android:textStyle="bold"
         android:visibility="gone"/>
 
     <TextView
         android:id="@+id/overlay_error"
         android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:layout_gravity="center" android:layout_margin="40dp"
-        android:background="#CC0A1428" android:padding="18dp"
-        android:textColor="#FB923C" android:textSize="18sp" android:gravity="center"
+        android:background="@color/senal_overlay_light" android:padding="18dp"
+        android:textColor="@color/senal_error" android:textSize="18sp" android:gravity="center"
         android:visibility="gone"/>
 </FrameLayout>

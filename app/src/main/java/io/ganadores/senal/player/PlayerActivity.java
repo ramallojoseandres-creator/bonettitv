@@ -15,32 +15,44 @@ import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector;
 import androidx.media3.ui.PlayerView;
 
 import java.util.List;
 import java.util.concurrent.Executors;
 
 /**
- * Reproductor nativo ExoPlayer.
- *  - TV en vivo: ARRIBA/ABAJO = zapping
- *  - Peliculas y episodios: "continuar viendo" automatico
- *  - Episodios: al terminar uno arranca el siguiente (autoplay)
+ * Reproductor nativo ExoPlayer/Media3 para películas y episodios: calidad,
+ * audio, subtítulos, relación de aspecto, velocidad, "continuar viendo"
+ * automático y autoplay del siguiente episodio.
  */
 public class PlayerActivity extends AppCompatActivity {
 
-    public static List<ApiClient.Item> playlist;              // live/movies
-    public static List<ApiClient.Episode> episodePlaylist;    // series
+    public static List<ApiClient.Item> playlist;
+    public static List<ApiClient.Episode> episodePlaylist;
 
     private ApiClient api;
     private ExoPlayer player;
+    private DefaultTrackSelector trackSelector;
     private PlayerView playerView;
     private TextView overlayName, overlayError;
+    private TextView btnQuality, btnAudio, btnSubs, btnAspect, btnSpeed;
+    private View controlsBar;
     private ProgressBar spinner;
 
     private int index;
     private boolean episodeMode;
-    private String currentPosKey; // clave de "continuar viendo"
+    private String currentPosKey;
+    private String currentKind;
+    private String currentId;
+    private float speed = 1f;
     private final Handler main = new Handler(Looper.getMainLooper());
+    private final Runnable progressReporter = new Runnable() {
+        @Override public void run() {
+            reportProgressNow();
+            main.postDelayed(this, 20_000);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -56,6 +68,12 @@ public class PlayerActivity extends AppCompatActivity {
         overlayName = findViewById(R.id.overlay_name);
         overlayError = findViewById(R.id.overlay_error);
         spinner = findViewById(R.id.player_spinner);
+        controlsBar = findViewById(R.id.player_controls_bar);
+        btnQuality = findViewById(R.id.btn_quality);
+        btnAudio = findViewById(R.id.btn_audio);
+        btnSubs = findViewById(R.id.btn_subs);
+        btnAspect = findViewById(R.id.btn_aspect);
+        btnSpeed = findViewById(R.id.btn_speed);
 
         episodeMode = getIntent().hasExtra("episodeIndex");
         index = episodeMode
@@ -66,16 +84,27 @@ public class PlayerActivity extends AppCompatActivity {
                 .setBufferDurationsMs(8000, 30000, 1500, 3000)
                 .build();
 
-        player = new ExoPlayer.Builder(this).setLoadControl(loadControl).build();
+        trackSelector = new DefaultTrackSelector(this);
+        player = new ExoPlayer.Builder(this).setTrackSelector(trackSelector).setLoadControl(loadControl).build();
         playerView.setPlayer(player);
         playerView.setControllerShowTimeoutMs(4000);
+        playerView.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) visibility ->
+                controlsBar.setVisibility(visibility));
+
+        btnQuality.setOnClickListener(v -> PlayerControls.showQualityPicker(this, player, trackSelector));
+        btnAudio.setOnClickListener(v -> PlayerControls.showAudioPicker(this, player, trackSelector));
+        btnSubs.setOnClickListener(v -> PlayerControls.showSubtitlePicker(this, player, trackSelector));
+        btnAspect.setOnClickListener(v -> PlayerControls.cycleAspect(playerView, playerView.getResizeMode()));
+        btnSpeed.setOnClickListener(v -> {
+            speed = PlayerControls.cycleSpeed(player, speed);
+            btnSpeed.setText("Velocidad " + (speed == (long) speed ? (long) speed : speed) + "×");
+        });
 
         player.addListener(new Player.Listener() {
             @Override
             public void onPlaybackStateChanged(int state) {
                 spinner.setVisibility(state == Player.STATE_BUFFERING ? View.VISIBLE : View.GONE);
                 if (state == Player.STATE_READY) overlayError.setVisibility(View.GONE);
-                // Autoplay del siguiente episodio
                 if (state == Player.STATE_ENDED && episodeMode
                         && episodePlaylist != null && index < episodePlaylist.size() - 1) {
                     clearPosition();
@@ -85,20 +114,13 @@ public class PlayerActivity extends AppCompatActivity {
 
             @Override
             public void onPlayerError(@androidx.annotation.NonNull PlaybackException error) {
-                overlayError.setText(isLive()
-                        ? "Canal caído o bloqueado. Sube/baja para cambiar de canal."
-                        : "No se pudo reproducir este título. Intenta con otro.");
+                overlayError.setText("No se pudo reproducir este título. Intenta con otro.");
                 overlayError.setVisibility(View.VISIBLE);
                 spinner.setVisibility(View.GONE);
             }
         });
 
         tune(index);
-    }
-
-    private boolean isLive() {
-        return !episodeMode && playlist != null && !playlist.isEmpty()
-                && ApiClient.Item.LIVE.equals(playlist.get(0).kind);
     }
 
     private int listSize() {
@@ -110,20 +132,22 @@ public class PlayerActivity extends AppCompatActivity {
     private void tune(int newIndex) {
         int size = listSize();
         if (size == 0) { finish(); return; }
-        savePositionNow(); // guardar donde iba el anterior
+        savePositionNow();
         index = ((newIndex % size) + size) % size;
 
         final String name;
         if (episodeMode) {
             ApiClient.Episode ep = episodePlaylist.get(index);
             name = "T" + ep.season + " E" + ep.num + " — " + ep.title;
-            currentPosKey = "ep:" + ep.token;
-            if (SeriesActivity.series != null) api.recordContinueWatching(SeriesActivity.series, currentPosKey);
+            currentKind = "series";
+            currentId = ep.id;
+            currentPosKey = "ep:" + ep.id;
         } else {
             ApiClient.Item it = playlist.get(index);
-            name = (isLive() ? (index + 1) + ". " : "") + it.name;
-            currentPosKey = ApiClient.Item.MOVIE.equals(it.kind) ? ("mov:" + it.token) : null;
-            if (currentPosKey != null) api.recordContinueWatching(it, currentPosKey);
+            name = it.name;
+            currentKind = it.kind;
+            currentId = it.id;
+            currentPosKey = ApiClient.Item.MOVIE.equals(it.kind) ? ("mov:" + it.id) : null;
         }
 
         overlayName.setText(name);
@@ -134,11 +158,7 @@ public class PlayerActivity extends AppCompatActivity {
 
         Executors.newSingleThreadExecutor().execute(() -> {
             try {
-                final String token = episodeMode
-                        ? episodePlaylist.get(index).token
-                        : playlist.get(index).token;
-                final String url = api.resolvePlayUrl(token);
-
+                final String url = api.resolvePlayUrl(currentKind, currentId);
                 final long resumeAt = currentPosKey != null ? api.getPosition(currentPosKey) : 0;
 
                 main.post(() -> {
@@ -161,6 +181,16 @@ public class PlayerActivity extends AppCompatActivity {
         if (player != null && currentPosKey != null) {
             api.savePosition(currentPosKey, player.getCurrentPosition(), player.getDuration());
         }
+        reportProgressNow();
+    }
+
+    private void reportProgressNow() {
+        if (player == null || currentId == null) return;
+        long pos = player.getCurrentPosition();
+        long dur = player.getDuration();
+        if (dur > 0 && pos > 0) {
+            Executors.newSingleThreadExecutor().execute(() -> api.reportProgress(currentKind, currentId, pos, dur));
+        }
     }
 
     private void clearPosition() {
@@ -169,16 +199,7 @@ public class PlayerActivity extends AppCompatActivity {
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
-        boolean canZap = isLive();
         switch (keyCode) {
-            case KeyEvent.KEYCODE_DPAD_UP:
-            case KeyEvent.KEYCODE_CHANNEL_UP:
-                if (canZap && !playerView.isControllerFullyVisible()) { tune(index - 1); return true; }
-                break;
-            case KeyEvent.KEYCODE_DPAD_DOWN:
-            case KeyEvent.KEYCODE_CHANNEL_DOWN:
-                if (canZap && !playerView.isControllerFullyVisible()) { tune(index + 1); return true; }
-                break;
             case KeyEvent.KEYCODE_MEDIA_NEXT:
                 if (episodeMode) { tune(index + 1); return true; }
                 break;
@@ -197,7 +218,14 @@ public class PlayerActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        main.postDelayed(progressReporter, 20_000);
+    }
+
+    @Override
     protected void onPause() {
+        main.removeCallbacks(progressReporter);
         savePositionNow();
         super.onPause();
     }
@@ -210,6 +238,7 @@ public class PlayerActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        main.removeCallbacks(progressReporter);
         savePositionNow();
         if (player != null) { player.release(); player = null; }
         super.onDestroy();

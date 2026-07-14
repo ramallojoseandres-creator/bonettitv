@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@color/senal_bg" android:padding="32dp">
+
+    <TextView
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="AJUSTES" android:textColor="@color/senal_white"
+        android:textSize="24sp" android:textStyle="bold" android:letterSpacing="0.08"
+        android:layout_marginBottom="24dp"/>
+
+    <LinearLayout
+        android:layout_width="420dp" android:layout_height="wrap_content"
+        android:orientation="vertical" android:background="@drawable/card_focus"
+        android:padding="20dp" android:layout_marginBottom="20dp">
+
+        <TextView
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="Cuenta" android:textColor="@color/senal_turquoise"
+            android:textSize="13sp" android:letterSpacing="0.1" android:layout_marginBottom="8dp"/>
+
+        <TextView
+            android:id="@+id/settings_username"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="@color/senal_white" android:textSize="18sp" android:textStyle="bold"/>
+
+        <TextView
+            android:id="@+id/settings_server"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="@color/senal_text_secondary" android:textSize="13sp"
+            android:layout_marginTop="4dp"/>
+    </LinearLayout>
+
+    <Button
+        android:id="@+id/btn_logout"
+        android:layout_width="220dp" android:layout_height="52dp"
+        android:text="Cerrar sesión" android:textAllCaps="false" android:textStyle="bold"
+        android:textColor="@color/senal_white" android:background="@drawable/btn_primary"/>
+</LinearLayout>

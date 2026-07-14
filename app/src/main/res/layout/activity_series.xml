@@ -1,25 +1,44 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="horizontal" android:background="#0A1428"
-    android:padding="20dp">
+    android:orientation="horizontal" android:background="@color/senal_bg"
+    android:padding="24dp">
 
     <LinearLayout
         android:layout_width="0dp" android:layout_height="match_parent"
         android:layout_weight="1" android:orientation="vertical"
-        android:layout_marginEnd="20dp">
+        android:layout_marginEnd="24dp">
 
         <ImageView
             android:id="@+id/series_poster"
             android:layout_width="match_parent" android:layout_height="0dp"
             android:layout_weight="1" android:scaleType="centerCrop"
-            android:background="#122448"/>
+            android:background="@color/senal_bg_card"/>
 
         <TextView
             android:id="@+id/series_title"
             android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:textColor="#EAF1FF" android:textSize="20sp" android:textStyle="bold"
-            android:paddingTop="12dp" android:maxLines="2"/>
+            android:textColor="@color/senal_white" android:textSize="20sp" android:textStyle="bold"
+            android:paddingTop="14dp" android:maxLines="2"/>
+
+        <TextView
+            android:id="@+id/series_meta"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textColor="@color/senal_text_secondary" android:textSize="14sp"
+            android:paddingTop="4dp"/>
+
+        <TextView
+            android:id="@+id/series_synopsis"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textColor="@color/senal_text_secondary" android:textSize="13sp"
+            android:paddingTop="8dp" android:maxLines="6"/>
+
+        <Button
+            android:id="@+id/btn_fav"
+            android:layout_width="match_parent" android:layout_height="46dp"
+            android:text="☆ Favoritos" android:textAllCaps="false"
+            android:textColor="@color/senal_white" android:background="@drawable/row_focus"
+            android:layout_marginTop="12dp"/>
     </LinearLayout>
 
     <LinearLayout
@@ -28,14 +47,14 @@
 
         <TextView
             android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="Episodios" android:textColor="#F97316"
+            android:text="Episodios" android:textColor="@color/senal_turquoise"
             android:textSize="17sp" android:textStyle="bold"
             android:paddingBottom="8dp"/>
 
         <ProgressBar
             android:id="@+id/series_loading"
             android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:indeterminateTint="#F97316"/>
+            android:indeterminateTint="@color/senal_purple"/>
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/series_episodes"
