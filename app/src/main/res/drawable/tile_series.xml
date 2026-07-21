@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <shape>
+            <gradient android:type="linear" android:angle="135"
+                android:startColor="#0EA5E9" android:endColor="#063B57"/>
+            <stroke android:width="3dp" android:color="#EAF1FF"/>
+            <corners android:radius="18dp"/>
+        </shape>
+    </item>
+    <item>
+        <shape>
+            <gradient android:type="linear" android:angle="135"
+                android:startColor="#0EA5E9" android:endColor="#063B57"/>
+            <corners android:radius="18dp"/>
+        </shape>
+    </item>
+</selector>

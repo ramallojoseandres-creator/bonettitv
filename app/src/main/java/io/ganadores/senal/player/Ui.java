@@ -79,7 +79,7 @@ public class Ui {
 
             TextView fav = new TextView(parent.getContext());
             fav.setText("★");
-            fav.setTextColor(Color.parseColor("#F97316"));
+            fav.setTextColor(Color.parseColor("#2E9BFF"));
             fav.setTextSize(20);
             FrameLayout.LayoutParams favLp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);

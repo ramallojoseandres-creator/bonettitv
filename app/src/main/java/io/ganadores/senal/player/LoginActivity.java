@@ -56,7 +56,7 @@ public class LoginActivity extends AppCompatActivity {
                 } catch (Exception e) {
                     new Handler(Looper.getMainLooper()).post(() -> {
                         btn.setEnabled(true);
-                        btn.setText("Entrar");
+                        btn.setText("Iniciar sesión");
                         err.setText(e.getMessage());
                     });
                 }

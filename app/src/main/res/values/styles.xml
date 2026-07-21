@@ -1,7 +1,7 @@
 <resources>
     <style name="Theme.SenalPlayer" parent="Theme.AppCompat.NoActionBar">
-        <item name="android:windowBackground">#0A1428</item>
-        <item name="android:statusBarColor">#0A1428</item>
-        <item name="android:navigationBarColor">#0A1428</item>
+        <item name="android:windowBackground">#060B14</item>
+        <item name="android:statusBarColor">#060B14</item>
+        <item name="android:navigationBarColor">#060B14</item>
     </style>
 </resources>

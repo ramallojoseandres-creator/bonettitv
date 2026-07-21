@@ -187,7 +187,7 @@ public class HomeActivity extends AppCompatActivity {
 
         TextView title = new TextView(this);
         title.setText(titleTxt);
-        title.setTextColor(Color.parseColor("#F97316"));
+        title.setTextColor(Color.parseColor("#2E9BFF"));
         title.setTextSize(17);
         title.setTypeface(title.getTypeface(), android.graphics.Typeface.BOLD);
         title.setPadding(0, (int)(16*d), 0, (int)(8*d));

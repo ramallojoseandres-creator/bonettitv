@@ -6,15 +6,16 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AppCompatActivity;
 
 /**
- * Splash: las letras de OSWALDO BONETTI TV emergen desde el fondo
- * (escala grande + transparente -> se asientan una a una), y luego
- * pasa al login o directo al home si ya hay sesion.
+ * Splash: las letras de SEÑAL TV emergen desde el fondo
+ * (escala grande + transparente -> se asientan una a una), luego aparece
+ * el lema y pasa al login o directo al home si ya hay sesion.
  */
 public class SplashActivity extends AppCompatActivity {
 
@@ -25,9 +26,12 @@ public class SplashActivity extends AppCompatActivity {
 
         LinearLayout row1 = findViewById(R.id.splash_row1);
         LinearLayout row2 = findViewById(R.id.splash_row2);
+        View tagline = findViewById(R.id.splash_tagline);
 
-        long delay = animateWord(row1, "OSWALDO BONETTI", Color.parseColor("#EAF1FF"), 0);
-        delay = animateWord(row2, "TV", Color.parseColor("#F97316"), delay + 120);
+        long delay = animateWord(row1, "SEÑAL", Color.parseColor("#EAF1FF"), 0);
+        delay = animateWord(row2, "TV", Color.parseColor("#2E9BFF"), delay + 120);
+
+        tagline.animate().alpha(1f).setStartDelay(delay + 150).setDuration(400).start();
 
         // Al terminar la animacion, continuar
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
@@ -36,7 +40,7 @@ public class SplashActivity extends AppCompatActivity {
                     api.isLoggedIn() ? HomeActivity.class : LoginActivity.class));
             overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
             finish();
-        }, delay + 900);
+        }, delay + 1300);
     }
 
     /** Crea un TextView por letra y lo anima emergiendo desde el fondo. */
