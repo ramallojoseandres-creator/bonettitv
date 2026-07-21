@@ -3,25 +3,31 @@ package io.ganadores.senal.player;
 import android.content.Context;
 import android.content.SharedPreferences;
 
-import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.zip.GZIPInputStream;
 
 /**
- * Cliente OTT "black box". La app SOLO conoce estos endpoints (/api/ott).
- * Nunca ve el proveedor, ni URLs base, ni credenciales Xtream, ni los
- * stream_id reales: maneja tokens opacos que solo el servidor traduce.
+ * Cliente OTT real: login, y la playlist M3U (que trae canales, películas
+ * y series juntos, agrupados por "group-title"). La playlist se descarga
+ * una vez, se cachea en disco y todo el catálogo (categorías, items,
+ * episodios, URL de reproducción) se sirve desde esa copia local.
  */
 public class ApiClient {
 
@@ -39,14 +45,15 @@ public class ApiClient {
 
     public String getToken() { return prefs.getString("token", null); }
     public boolean isLoggedIn() { return getToken() != null; }
-    public void logout() { prefs.edit().remove("token").apply(); }
-    public String getUsername() { return prefs.getString("username", ""); }
 
-    private static String enc(String s) {
-        try { return URLEncoder.encode(s, "UTF-8"); } catch (Exception e) { return s; }
+    public void logout() {
+        prefs.edit().remove("token").remove("playlist_raw").remove("playlist_ts").apply();
+        parsedCache = null;
     }
 
-    // ---------- HTTP ----------
+    public String getUsername() { return prefs.getString("username", ""); }
+
+    // ---------- HTTP (JSON) ----------
     private String http(String method, String path, String jsonBody) throws Exception {
         URL url = new URL(BASE_URL + path);
         HttpURLConnection c = (HttpURLConnection) url.openConnection();
@@ -115,11 +122,12 @@ public class ApiClient {
         public String id; public String name;
     }
 
-    /** Item OTT: canal, película o serie. 'token' es el ID opaco. */
+    /** Item OTT: canal, película o "carpeta" de serie. 'token' es la URL
+     *  directa del stream (o, para series, un id local del contenedor). */
     public static class Item {
         public static final String LIVE = "live", MOVIE = "movie", SERIES = "series";
         public String kind;
-        public String token;   // ID opaco (reemplaza id + sourceId + credenciales)
+        public String token;
         public String name;
         public String icon;
         public String categoryId;
@@ -130,150 +138,238 @@ public class ApiClient {
     }
 
     public static class Episode {
-        public String token;
+        public String token;   // URL directa del stream del episodio
         public String title;
         public int season;
         public int num;
     }
 
-    // ---------- Cuenta ----------
-    public static class Account {
-        public String username; public String expiresAt; public boolean blockAdult;
+    // ---------- Playlist M3U: única fuente del catálogo ----------
+    private static final long PLAYLIST_TTL_MS = 6 * 60 * 60 * 1000L; // 6 horas
+
+    private static final Pattern ATTR_GROUP = Pattern.compile("group-title=\"([^\"]*)\"", Pattern.CASE_INSENSITIVE);
+    private static final Pattern ATTR_LOGO = Pattern.compile("tvg-logo=\"([^\"]*)\"", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SXXEXX = Pattern.compile("(?i)^(.*?)[\\s._-]*S(\\d{1,2})[\\s._-]*E(\\d{1,3})\\b(.*)$");
+
+    private static class Parsed {
+        final Map<String, List<Category>> catsByKind = new LinkedHashMap<>();
+        final Map<String, List<Item>> itemsByKindCat = new LinkedHashMap<>();
+        final Map<String, List<Item>> itemsByKindAll = new LinkedHashMap<>();
+        final Map<String, List<Episode>> episodesBySeries = new LinkedHashMap<>();
     }
 
-    public Account getAccount() throws Exception {
-        JSONObject o = new JSONObject(http("GET", "/api/ott/me", null));
-        Account a = new Account();
-        a.username = o.optString("username", getUsername());
-        a.expiresAt = o.isNull("expiresAt") ? null : o.optString("expiresAt", null);
-        a.blockAdult = o.optBoolean("blockAdult", true);
-        return a;
-    }
+    private Parsed parsedCache;
 
-    // ---------- Catálogo (todo ya filtrado por el servidor) ----------
-    public List<Category> getCategories(String kind) throws Exception {
-        JSONArray arr = new JSONArray(http("GET", "/api/ott/categories/" + kind, null));
-        List<Category> out = new ArrayList<>();
-        for (int i = 0; i < arr.length(); i++) {
-            JSONObject o = arr.getJSONObject(i);
-            Category c = new Category();
-            c.id = o.optString("id");
-            c.name = o.optString("name", "Sin nombre");
-            out.add(c);
+    private synchronized Parsed ensurePlaylist() throws Exception {
+        if (parsedCache != null) return parsedCache;
+        String raw = getCachedPlaylist();
+        if (raw == null) {
+            raw = fetchPlaylistM3U();
+            putCachedPlaylist(raw);
         }
-        return out;
+        parsedCache = parseM3U(raw);
+        return parsedCache;
     }
 
-    public List<Item> getItems(String kind, String categoryId) throws Exception {
-        String path = "/api/ott/items/" + kind;
-        if (categoryId != null && !categoryId.isEmpty()) path += "?categoryId=" + enc(categoryId);
-        JSONArray arr = new JSONArray(http("GET", path, null));
-        List<Item> out = new ArrayList<>();
-        for (int i = 0; i < arr.length(); i++) {
-            JSONObject o = arr.getJSONObject(i);
-            Item it = new Item();
-            it.kind = kind;
-            it.token = o.optString("token");
-            it.name = o.optString("name", "");
-            it.icon = o.optString("icon", "");
-            it.categoryId = o.optString("categoryId", "");
-            it.rating = o.optString("rating", "");
-            it.added = o.optLong("added", 0);
-            out.add(it);
+    private String getCachedPlaylist() {
+        long ts = prefs.getLong("playlist_ts", 0);
+        if (ts == 0 || System.currentTimeMillis() - ts > PLAYLIST_TTL_MS) return null;
+        return prefs.getString("playlist_raw", null);
+    }
+
+    private void putCachedPlaylist(String raw) {
+        prefs.edit().putString("playlist_raw", raw)
+                .putLong("playlist_ts", System.currentTimeMillis()).apply();
+    }
+
+    private String fetchPlaylistM3U() throws Exception {
+        URL url = new URL(BASE_URL + "/playlist.m3u");
+        HttpURLConnection c = (HttpURLConnection) url.openConnection();
+        c.setRequestMethod("GET");
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(40000);
+        c.setRequestProperty("Accept-Encoding", "gzip");
+        String token = getToken();
+        if (token != null) c.setRequestProperty("Authorization", "Bearer " + token);
+
+        int code = c.getResponseCode();
+        if (code == 401 || code == 403) throw new AuthException(code, "Sesión no válida");
+        if (code >= 400) throw new Exception("Error " + code + " al descargar la playlist");
+
+        InputStream raw = c.getInputStream();
+        InputStream in = "gzip".equalsIgnoreCase(c.getContentEncoding()) ? new GZIPInputStream(raw) : raw;
+
+        BufferedReader br = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
+        StringBuilder sb = new StringBuilder();
+        String line;
+        while ((line = br.readLine()) != null) sb.append(line).append('\n');
+        br.close();
+        c.disconnect();
+        return sb.toString();
+    }
+
+    /** Clasifica una entrada como canal en vivo, película o serie según su
+     *  group-title (y, si no es concluyente, el propio nombre). */
+    private static String classify(String group, String name) {
+        String g = group == null ? "" : group.toUpperCase();
+        if (SXXEXX.matcher(name == null ? "" : name).matches() || g.contains("SERIE")) {
+            return Item.SERIES;
         }
-        return out;
+        if (g.contains("PELICULA") || g.contains("PELÍCULA") || g.contains("MOVIE")
+                || g.contains("FILM") || g.contains("CINE") || g.contains("VOD")) {
+            return Item.MOVIE;
+        }
+        return Item.LIVE;
+    }
+
+    private static String clean(String s) {
+        return s == null ? "" : s.replaceAll("^[\\s._-]+", "").replaceAll("[\\s._-]+$", "").trim();
+    }
+
+    private static String seriesToken(String group, String seriesName) {
+        return "series:" + group + ":" + seriesName;
+    }
+
+    private static void addItem(Map<String, List<Item>> byKindAll,
+                                 Map<String, Map<String, List<Item>>> byKindCat,
+                                 String kind, String group, Item it) {
+        List<Item> allList = byKindAll.get(kind);
+        if (allList == null) { allList = new ArrayList<>(); byKindAll.put(kind, allList); }
+        allList.add(it);
+
+        Map<String, List<Item>> catMap = byKindCat.get(kind);
+        if (catMap == null) { catMap = new LinkedHashMap<>(); byKindCat.put(kind, catMap); }
+        List<Item> catList = catMap.get(group);
+        if (catList == null) { catList = new ArrayList<>(); catMap.put(group, catList); }
+        catList.add(it);
+    }
+
+    private Parsed parseM3U(String raw) {
+        Map<String, Map<String, List<Item>>> byKindCat = new LinkedHashMap<>();
+        Map<String, List<Item>> byKindAll = new LinkedHashMap<>();
+        Map<String, List<Episode>> bySeries = new LinkedHashMap<>();
+        Map<String, Item> seriesItems = new LinkedHashMap<>();
+
+        String pendingGroup = null, pendingLogo = null, pendingName = null;
+
+        for (String rawLine : raw.split("\n")) {
+            String line = rawLine.trim();
+            if (line.isEmpty()) continue;
+
+            if (line.startsWith("#EXTINF")) {
+                Matcher mg = ATTR_GROUP.matcher(line);
+                pendingGroup = mg.find() ? mg.group(1).trim() : "General";
+                if (pendingGroup.isEmpty()) pendingGroup = "General";
+                Matcher ml = ATTR_LOGO.matcher(line);
+                pendingLogo = ml.find() ? ml.group(1).trim() : "";
+                int comma = line.lastIndexOf(',');
+                pendingName = comma >= 0 ? line.substring(comma + 1).trim() : "Sin nombre";
+            } else if (line.startsWith("#")) {
+                // otras directivas (#EXTM3U, #EXTGRP, etc.) — se ignoran
+            } else if (pendingName != null) {
+                String url = line;
+                String group = pendingGroup;
+                String kind = classify(group, pendingName);
+
+                if (Item.SERIES.equals(kind)) {
+                    Matcher me = SXXEXX.matcher(pendingName);
+                    String seriesName; int season; int num; String epTitle;
+                    if (me.matches()) {
+                        seriesName = clean(me.group(1));
+                        if (seriesName.isEmpty()) seriesName = group;
+                        season = Integer.parseInt(me.group(2));
+                        num = Integer.parseInt(me.group(3));
+                        epTitle = clean(me.group(4));
+                        if (epTitle.isEmpty()) epTitle = "Episodio " + num;
+                    } else {
+                        seriesName = group;
+                        season = 1;
+                        List<Episode> existing = bySeries.get(seriesToken(group, seriesName));
+                        num = existing == null ? 1 : existing.size() + 1;
+                        epTitle = pendingName;
+                    }
+
+                    String sToken = seriesToken(group, seriesName);
+                    Episode ep = new Episode();
+                    ep.token = url;
+                    ep.title = epTitle;
+                    ep.season = season;
+                    ep.num = num;
+                    List<Episode> epList = bySeries.get(sToken);
+                    if (epList == null) { epList = new ArrayList<>(); bySeries.put(sToken, epList); }
+                    epList.add(ep);
+
+                    if (!seriesItems.containsKey(sToken)) {
+                        Item series = new Item();
+                        series.kind = Item.SERIES;
+                        series.token = sToken;
+                        series.name = seriesName;
+                        series.icon = pendingLogo == null ? "" : pendingLogo;
+                        series.categoryId = group;
+                        seriesItems.put(sToken, series);
+                    }
+                } else {
+                    Item it = new Item();
+                    it.kind = kind;
+                    it.token = url;
+                    it.name = pendingName;
+                    it.icon = pendingLogo == null ? "" : pendingLogo;
+                    it.categoryId = group;
+                    addItem(byKindAll, byKindCat, kind, group, it);
+                }
+
+                pendingGroup = null; pendingLogo = null; pendingName = null;
+            }
+        }
+
+        for (Item series : seriesItems.values()) {
+            addItem(byKindAll, byKindCat, Item.SERIES, series.categoryId, series);
+        }
+
+        Parsed p = new Parsed();
+        for (Map.Entry<String, Map<String, List<Item>>> e : byKindCat.entrySet()) {
+            List<Category> catList = new ArrayList<>();
+            for (String groupName : e.getValue().keySet()) {
+                Category c = new Category();
+                c.id = groupName;
+                c.name = groupName;
+                catList.add(c);
+            }
+            p.catsByKind.put(e.getKey(), catList);
+            for (Map.Entry<String, List<Item>> ce : e.getValue().entrySet()) {
+                p.itemsByKindCat.put(e.getKey() + "|" + ce.getKey(), ce.getValue());
+            }
+        }
+        p.itemsByKindAll.putAll(byKindAll);
+        p.episodesBySeries.putAll(bySeries);
+        return p;
+    }
+
+    // ---------- Catálogo (servido desde la playlist ya cacheada) ----------
+    public List<Category> getCategoriesCached(String kind) throws Exception {
+        List<Category> out = ensurePlaylist().catsByKind.get(kind);
+        return out == null ? new ArrayList<>() : out;
+    }
+
+    public List<Item> getItemsCached(String kind, String categoryId) throws Exception {
+        Parsed p = ensurePlaylist();
+        List<Item> out = (categoryId == null || categoryId.isEmpty())
+                ? p.itemsByKindAll.get(kind)
+                : p.itemsByKindCat.get(kind + "|" + categoryId);
+        return out == null ? new ArrayList<>() : out;
     }
 
     public List<Episode> getEpisodes(Item series) throws Exception {
-        JSONArray arr = new JSONArray(http("GET", "/api/ott/episodes/" + enc(series.token), null));
-        List<Episode> out = new ArrayList<>();
-        for (int i = 0; i < arr.length(); i++) {
-            JSONObject o = arr.getJSONObject(i);
-            Episode ep = new Episode();
-            ep.token = o.optString("token");
-            ep.season = o.optInt("season", 0);
-            ep.num = o.optInt("num", i + 1);
-            ep.title = o.optString("title", "Episodio " + (i + 1));
-            out.add(ep);
-        }
+        List<Episode> eps = ensurePlaylist().episodesBySeries.get(series.token);
+        List<Episode> out = eps == null ? new ArrayList<>() : new ArrayList<>(eps);
+        Collections.sort(out, (a, b) -> a.season != b.season
+                ? Integer.compare(a.season, b.season) : Integer.compare(a.num, b.num));
         return out;
     }
 
-    /** Resuelve la URL de reproducción just-in-time (el video va directo del CDN). */
+    /** El token ya es la URL reproducible: viene directo de la playlist M3U. */
     public String resolvePlayUrl(String token) throws Exception {
-        JSONObject res = new JSONObject(http("GET", "/api/ott/play/" + enc(token), null));
-        return res.getString("url");
-    }
-
-
-    // ---------- Caché de catálogo (pintado instantáneo la 2da vez) ----------
-    private static final long CACHE_TTL_MS = 6 * 60 * 60 * 1000L; // 6 horas
-
-    private void putCache(String key, String json) {
-        prefs.edit().putString("cache:" + key, json)
-                .putLong("cachets:" + key, System.currentTimeMillis()).apply();
-    }
-
-    private String getCache(String key) {
-        long ts = prefs.getLong("cachets:" + key, 0);
-        if (ts == 0 || System.currentTimeMillis() - ts > CACHE_TTL_MS) return null;
-        return prefs.getString("cache:" + key, null);
-    }
-
-    /** Categorías con caché: devuelve al instante lo cacheado si existe y está fresco. */
-    public List<Category> getCategoriesCached(String kind) throws Exception {
-        String cached = getCache("cats:" + kind);
-        if (cached != null) {
-            try { return parseCategories(cached); } catch (Exception ignored) {}
-        }
-        String raw = http("GET", "/api/ott/categories/" + kind, null);
-        putCache("cats:" + kind, raw);
-        return parseCategories(raw);
-    }
-
-    /** Ítems con caché por categoría. */
-    public List<Item> getItemsCached(String kind, String categoryId) throws Exception {
-        String ckey = "items:" + kind + ":" + (categoryId == null ? "all" : categoryId);
-        String cached = getCache(ckey);
-        if (cached != null) {
-            try { return parseItems(cached, kind); } catch (Exception ignored) {}
-        }
-        String path = "/api/ott/items/" + kind;
-        if (categoryId != null && !categoryId.isEmpty()) path += "?categoryId=" + enc(categoryId);
-        String raw = http("GET", path, null);
-        putCache(ckey, raw);
-        return parseItems(raw, kind);
-    }
-
-    private List<Category> parseCategories(String raw) throws Exception {
-        JSONArray arr = new JSONArray(raw);
-        List<Category> out = new ArrayList<>();
-        for (int i = 0; i < arr.length(); i++) {
-            JSONObject o = arr.getJSONObject(i);
-            Category c = new Category();
-            c.id = o.optString("id");
-            c.name = o.optString("name", "Sin nombre");
-            out.add(c);
-        }
-        return out;
-    }
-
-    private List<Item> parseItems(String raw, String kind) throws Exception {
-        JSONArray arr = new JSONArray(raw);
-        List<Item> out = new ArrayList<>();
-        for (int i = 0; i < arr.length(); i++) {
-            JSONObject o = arr.getJSONObject(i);
-            Item it = new Item();
-            it.kind = kind;
-            it.token = o.optString("token");
-            it.name = o.optString("name", "");
-            it.icon = o.optString("icon", "");
-            it.categoryId = o.optString("categoryId", "");
-            it.rating = o.optString("rating", "");
-            it.added = o.optLong("added", 0);
-            out.add(it);
-        }
-        return out;
+        return token;
     }
 
     // ---------- Mi Lista (favoritos por dispositivo) ----------
@@ -305,7 +401,7 @@ public class ApiClient {
             if (raw == null) continue;
             try { out.add(itemFromJson(new JSONObject(raw))); } catch (Exception ignored) {}
         }
-        out.sort((a, b) -> a.name.compareToIgnoreCase(b.name));
+        Collections.sort(out, (a, b) -> a.name.compareToIgnoreCase(b.name));
         return out;
     }
 
@@ -374,7 +470,7 @@ public class ApiClient {
                 out.add(e);
             } catch (Exception ignored) {}
         }
-        out.sort((a, b) -> Long.compare(b.ts, a.ts));
+        Collections.sort(out, (a, b) -> Long.compare(b.ts, a.ts));
         if (out.size() > 15) out = out.subList(0, 15);
         return out;
     }
