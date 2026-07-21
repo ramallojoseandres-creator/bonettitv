@@ -34,7 +34,7 @@ public class ApiClient {
     // ============================================================
     // URL DE TU SERVIDOR — cambia solo esta línea
     // ============================================================
-    public static final String BASE_URL = "http://87.121.52.23:3000";
+    public static final String BASE_URL = "http://185.192.20.245:3000";
 
     private static final String PREFS = "senal_player";
     private final SharedPreferences prefs;
