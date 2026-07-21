@@ -308,7 +308,7 @@ public class LiveTvActivity extends AppCompatActivity {
             boolean pinned = api.getPinnedCats().contains(c.id);
             boolean selected = c.id.equals(selectedCatKey);
             h.text.setText((pinned ? "📌 " : "") + c.name);
-            h.text.setTextColor(Color.parseColor(selected ? "#F97316" : "#EAF1FF"));
+            h.text.setTextColor(Color.parseColor(selected ? "#2E9BFF" : "#EAF1FF"));
             h.itemView.setOnClickListener(v -> selectCategory(h.getBindingAdapterPosition()));
             h.itemView.setOnFocusChangeListener((v, has) -> {
                 if (has) selectCategory(h.getBindingAdapterPosition());
@@ -333,7 +333,7 @@ public class LiveTvActivity extends AppCompatActivity {
             ApiClient.Item ch = currentChannels.get(pos);
             boolean isPlaying = pos == playingIndex && selectedCatKeyEquals(playingCatKey);
             h.text.setText((isPlaying ? "▶ " : "") + ch.name);
-            h.text.setTextColor(Color.parseColor(isPlaying ? "#F97316" : "#EAF1FF"));
+            h.text.setTextColor(Color.parseColor(isPlaying ? "#2E9BFF" : "#EAF1FF"));
             h.itemView.setOnClickListener(v -> { tuneItem(ch, h.getBindingAdapterPosition()); hideOverlay(); });
             h.itemView.setOnFocusChangeListener((v, has) ->
                     v.animate().scaleX(has ? 1.02f : 1f).scaleY(has ? 1.02f : 1f).setDuration(140).start());

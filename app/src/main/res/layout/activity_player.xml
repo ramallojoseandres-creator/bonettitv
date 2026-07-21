@@ -15,13 +15,13 @@
         android:id="@+id/player_spinner"
         android:layout_width="64dp" android:layout_height="64dp"
         android:layout_gravity="center"
-        android:indeterminateTint="#F97316"/>
+        android:indeterminateTint="#2E9BFF"/>
 
     <TextView
         android:id="@+id/overlay_name"
         android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:layout_gravity="top|start" android:layout_margin="28dp"
-        android:background="#CC0A1428" android:padding="14dp"
+        android:background="#CC060B14" android:padding="14dp"
         android:textColor="#EAF1FF" android:textSize="22sp" android:textStyle="bold"
         android:visibility="gone"/>
 
@@ -29,7 +29,7 @@
         android:id="@+id/overlay_error"
         android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:layout_gravity="center" android:layout_margin="40dp"
-        android:background="#CC0A1428" android:padding="18dp"
-        android:textColor="#FB923C" android:textSize="18sp" android:gravity="center"
+        android:background="#CC060B14" android:padding="18dp"
+        android:textColor="#F59E0B" android:textSize="18sp" android:gravity="center"
         android:visibility="gone"/>
 </FrameLayout>
